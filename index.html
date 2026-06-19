@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Practice — Thread Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#101218; --panel:#181B24; --panel2:#1F2330; --line:#2A2F3D;
+    --ink:#ECEEF4; --muted:#9298A8; --faint:#646B7E; --gold:#F2C14E;
+    --c0:#7AA2F7; --c1:#BB9AF7; --c2:#7DCFB6; --c3:#F7A072; --c4:#E0719C;
+    --c5:#9ECE6A; --c6:#E5C07B; --c7:#56B6C2; --c8:#C77DFF; --c9:#6B7280;
+    --disp:'Space Grotesk',system-ui,sans-serif;
+    --body:'Inter',system-ui,sans-serif;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--canvas);color:var(--ink);font-family:var(--body);
+    font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(900px 400px at 78% -8%, rgba(242,193,78,.07), transparent 60%);}
+  .wrap{max-width:1120px;margin:0 auto;padding:40px 28px 80px}
+  .eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.32em;
+    text-transform:uppercase;color:var(--gold);margin:0 0 12px}
+  h1{font-family:var(--disp);font-weight:700;font-size:clamp(28px,4.4vw,46px);
+    line-height:1.04;letter-spacing:-.02em;margin:0 0 10px}
+  .sub{color:var(--muted);max-width:62ch;margin:0}
+  .sub b{color:var(--ink);font-weight:600}
+
+  .stats{display:flex;flex-wrap:wrap;gap:34px;margin:30px 0 8px;
+    padding:22px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .stat .n{font-family:var(--mono);font-weight:600;font-size:34px;color:var(--ink);
+    letter-spacing:-.02em;display:block}
+  .stat .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+  .stat .n .gold{color:var(--gold)}
+
+  section{margin-top:46px}
+  .lbl{font-family:var(--mono);font-size:11.5px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--faint);margin:0 0 16px;display:flex;align-items:baseline;gap:12px}
+  .lbl span{color:var(--muted);letter-spacing:0;text-transform:none;font-family:var(--body);font-size:13px}
+
+  /* timeline */
+  .tl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px 22px 14px}
+  .tlsvg{width:100%;height:200px;display:block;overflow:visible}
+  .bar{cursor:pointer;transition:opacity .15s}
+  .bar:hover{opacity:.82}
+  .barlab{font-family:var(--mono);font-size:10px;fill:var(--faint)}
+  .barval{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+  .gridline{stroke:var(--line);stroke-width:1}
+
+  /* themes */
+  .themes{display:grid;gap:9px}
+  .trow{display:grid;grid-template-columns:230px 1fr 96px;align-items:center;gap:14px;
+    cursor:pointer;padding:7px 10px;border-radius:9px;transition:background .15s;border:1px solid transparent}
+  .trow:hover{background:var(--panel)}
+  .trow.active{background:var(--panel2);border-color:var(--line)}
+  .tname{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:500;min-width:0}
+  .dot{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
+  .tname .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .track{height:14px;background:var(--panel2);border-radius:7px;overflow:hidden}
+  .fill{height:100%;border-radius:7px;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+  .tnum{font-family:var(--mono);font-size:12.5px;color:var(--muted);text-align:right}
+  .tnum b{color:var(--ink);font-weight:600}
+
+  /* chips */
+  .chips{display:flex;flex-wrap:wrap;gap:14px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:16px 20px;min-width:170px;flex:1}
+  .chip .n{font-family:var(--mono);font-weight:600;font-size:26px;color:var(--gold)}
+  .chip .n small{color:var(--muted);font-size:13px;font-weight:500}
+  .chip .l{font-size:12.5px;color:var(--muted);margin-top:3px}
+
+  /* explorer */
+  .bar-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
+  .search{flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:11px 14px;color:var(--ink);font-family:var(--body);font-size:14px}
+  .search::placeholder{color:var(--faint)}
+  .search:focus{outline:none;border-color:var(--gold)}
+  .filterpill{display:none;align-items:center;gap:8px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:999px;padding:7px 8px 7px 14px;font-size:12.5px;color:var(--muted)}
+  .filterpill.show{display:inline-flex}
+  .filterpill b{color:var(--ink)}
+  .clearx{cursor:pointer;border:none;background:var(--line);color:var(--ink);
+    width:20px;height:20px;border-radius:50%;font-size:13px;line-height:1;display:grid;place-items:center}
+  .clearx:hover{background:var(--gold);color:#111}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  thead th{text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--faint);font-weight:500;padding:8px 12px;
+    border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+  thead th:hover{color:var(--muted)}
+  thead th.num,td.num{text-align:right;font-family:var(--mono)}
+  tbody td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tbody tr:hover{background:var(--panel)}
+  .subj{display:flex;align-items:center;gap:10px}
+  .subj .txt{font-weight:500}
+  .pill{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.04em;
+    padding:2px 7px;border-radius:5px;background:var(--panel2);color:var(--muted);border:1px solid var(--line);margin-left:5px}
+  .em{font-weight:600;color:var(--ink)}
+  .date{color:var(--faint);font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+  .count{color:var(--faint);font-size:12.5px;margin-top:10px;font-family:var(--mono)}
+  .foot{margin-top:54px;padding-top:18px;border-top:1px solid var(--line);
+    color:var(--faint);font-size:12px;line-height:1.7}
+  .tip{position:fixed;pointer-events:none;background:#0A0C11;border:1px solid var(--line);
+    border-radius:8px;padding:8px 11px;font-size:12px;color:var(--ink);opacity:0;
+    transition:opacity .12s;z-index:30;font-family:var(--mono);white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  @media(max-width:680px){
+    .trow{grid-template-columns:1fr 70px;}
+    .trow .track{display:none}
+    .stats{gap:24px}
+    thead .hide,td.hide{display:none}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Email Intelligence &middot; Digital &amp; Comms</p>
+  <h1>What the digital team<br>worked on this year</h1>
+
+  <section>
+    <p class="lbl">Volume over time <span>monthly email activity, Jun 2025 – Jun 2026</span></p>
+    <div class="tl"><svg class="tlsvg" id="tl"></svg></div>
+  </section>
+
+  <section>
+    <p class="lbl">Themes by volume <span>primary theme per thread — bars show email count</span></p>
+    <div class="themes" id="themes"></div>
+  </section>
+
+  <section>
+    <p class="lbl">Cross-cutting lines of work <span>threads may appear in more than one</span></p>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section>
+    <p class="lbl">Thread explorer</p>
+    <div class="bar-controls">
+      <input class="search" id="search" placeholder="Search threads — client, topic, keyword…">
+      <span class="filterpill" id="fpill"><span id="fpilltxt"></span><button class="clearx" id="clearf">&times;</button></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th data-k="subject">Thread</th>
+        <th data-k="theme" class="hide">Theme</th>
+        <th data-k="emails" class="num">Emails</th>
+        <th data-k="first" class="num hide">First</th>
+        <th data-k="last" class="num">Last</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="count" id="count"></div>
+  </section>
+
+  <div class="foot">
+    Themes assigned by a primary-theme rule on each thread's subject (body text used only as a fallback for bare client-name subjects). “Other / Admin” holds bare client threads and logistics. Timeline uses the latest quoted date inside each email; 161 emails carry no datable history and sit outside the monthly chart but remain in totals and the explorer. Dates pre-2025 in forwarded bulletins are excluded from the timeline.
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = {"totals": {"emails": 659, "threads": 228, "datedThreads": 181, "window": "Jun 2025 – Jun 2026"}, "themes": [{"theme": "Training, Coaching & Capability", "threads": 37, "emails": 112}, {"theme": "Paid Social & Audience Targeting", "threads": 30, "emails": 91}, {"theme": "New Business, Pitches & Proposals", "threads": 22, "emails": 80}, {"theme": "LinkedIn – Organic & Exec Profiles", "threads": 31, "emails": 79}, {"theme": "GEO / AI Search & SEO", "threads": 24, "emails": 71}, {"theme": "Dashboards, Reporting & Data", "threads": 16, "emails": 68}, {"theme": "Other / Admin", "threads": 20, "emails": 48}, {"theme": "Emerging Platforms & Channels", "threads": 19, "emails": 40}, {"theme": "Social Listening, Monitoring & Reputation", "threads": 14, "emails": 38}, {"theme": "Content & Thought Leadership", "threads": 15, "emails": 32}], "crosscut": [{"tag": "LinkedIn-related", "threads": 97, "emails": 277}, {"tag": "CEO / Exec comms", "threads": 36, "emails": 110}, {"tag": "GEO / AI search", "threads": 33, "emails": 98}], "monthly": [{"month": "2025-06", "emails": 16}, {"month": "2025-07", "emails": 43}, {"month": "2025-08", "emails": 12}, {"month": "2025-09", "emails": 30}, {"month": "2025-10", "emails": 24}, {"month": "2025-11", "emails": 30}, {"month": "2025-12", "emails": 36}, {"month": "2026-01", "emails": 31}, {"month": "2026-02", "emails": 64}, {"month": "2026-03", "emails": 55}, {"month": "2026-04", "emails": 57}, {"month": "2026-05", "emails": 64}, {"month": "2026-06", "emails": 36}], "themeMonth": {"months": ["2025-06", "2025-07", "2025-08", "2025-09", "2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"], "series": [{"theme": "Content & Thought Leadership", "values": [1, 3, 1, 3, 0, 3, 4, 1, 1, 0, 0, 6, 1]}, {"theme": "Dashboards, Reporting & Data", "values": [0, 7, 2, 0, 0, 0, 1, 1, 3, 1, 25, 9, 10]}, {"theme": "Emerging Platforms & Channels", "values": [2, 2, 1, 0, 2, 0, 0, 2, 0, 16, 3, 0, 0]}, {"theme": "GEO / AI Search & SEO", "values": [5, 0, 0, 4, 2, 6, 4, 0, 0, 12, 6, 14, 4]}, {"theme": "LinkedIn – Organic & Exec Profiles", "values": [1, 8, 3, 9, 4, 1, 1, 8, 3, 6, 5, 6, 2]}, {"theme": "New Business, Pitches & Proposals", "values": [5, 6, 0, 0, 1, 1, 19, 3, 6, 3, 6, 7, 7]}, {"theme": "Other / Admin", "values": [1, 0, 5, 0, 6, 0, 2, 3, 1, 0, 3, 6, 2]}, {"theme": "Paid Social & Audience Targeting", "values": [0, 4, 0, 9, 3, 6, 4, 3, 19, 11, 0, 4, 6]}, {"theme": "Social Listening, Monitoring & Reputation", "values": [0, 2, 0, 3, 2, 0, 0, 0, 12, 5, 0, 4, 0]}, {"theme": "Training, Coaching & Capability", "values": [1, 11, 0, 2, 4, 13, 1, 10, 19, 1, 9, 8, 4]}]}, "threads": [{"subject": "Teams call | Dashboard reporting product for Stream", "emails": 21, "theme": "Dashboards, Reporting & Data", "first": "2026-03-23", "last": "2026-04-08", "tags": []}, {"subject": "Digital Lunch & learn", "emails": 13, "theme": "Training, Coaching & Capability", "first": "2026-01-16", "last": "2026-02-20", "tags": []}, {"subject": "LinkedIn Training", "emails": 12, "theme": "Training, Coaching & Capability", "first": "2025-11-13", "last": "2026-01-15", "tags": ["LinkedIn"]}, {"subject": "Headland social media strategy support", "emails": 11, "theme": "New Business, Pitches & Proposals", "first": "2025-12-12", "last": "2026-03-11", "tags": []}, {"subject": "Pemberton Asset Management - options for a dashboard", "emails": 11, "theme": "Dashboards, Reporting & Data", "first": "2026-06-03", "last": "2026-06-12", "tags": ["GEO/AI"]}, {"subject": "Affirm coaching + CEO LinkedIn UGC training?", "emails": 11, "theme": "Training, Coaching & Capability", "first": "2025-07-21", "last": "2025-07-22", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "AI slop", "emails": 10, "theme": "GEO / AI Search & SEO", "first": "2026-03-11", "last": "2026-03-26", "tags": []}, {"subject": "Drax pitch digital research", "emails": 8, "theme": "New Business, Pitches & Proposals", "first": "2026-06-12", "last": "2026-06-15", "tags": []}, {"subject": "AGA - LinkedIn", "emails": 8, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-09-25", "last": "2025-09-25", "tags": ["LinkedIn"]}, {"subject": "Keensight", "emails": 8, "theme": "Other / Admin", "first": "2026-05-01", "last": "2026-06-08", "tags": []}, {"subject": "ABF Pitch + LinkedIn Follow Up", "emails": 8, "theme": "New Business, Pitches & Proposals", "first": "2025-12-09", "last": "2025-12-11", "tags": ["LinkedIn"]}, {"subject": "Digital/paid advertorial opportunities - meeting", "emails": 7, "theme": "Paid Social & Audience Targeting", "first": "2025-09-09", "last": "2025-09-10", "tags": ["LinkedIn"]}, {"subject": "LinkedIn sponsored content", "emails": 7, "theme": "Paid Social & Audience Targeting", "first": "2026-02-06", "last": "2026-02-09", "tags": ["LinkedIn"]}, {"subject": "WSO", "emails": 7, "theme": "Other / Admin", "first": "2026-04-08", "last": "2026-04-09", "tags": []}, {"subject": "State Street new biz opp for Digital", "emails": 7, "theme": "New Business, Pitches & Proposals", "first": "2026-04-02", "last": "2026-04-07", "tags": []}, {"subject": "Kings Cross Group - Dashboard", "emails": 7, "theme": "Dashboards, Reporting & Data", "first": "2026-05-14", "last": "2026-05-15", "tags": []}, {"subject": "Funding Circle project: investor targeting", "emails": 7, "theme": "Paid Social & Audience Targeting", "first": "2026-02-10", "last": "2026-02-24", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Data for the exec", "emails": 6, "theme": "Dashboards, Reporting & Data", "first": "2026-04-22", "last": "2026-05-06", "tags": ["CEO/Exec"]}, {"subject": "Digital Coaching Session - Follow Up", "emails": 6, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": []}, {"subject": "Help with digital amplification/ costings", "emails": 6, "theme": "New Business, Pitches & Proposals", "first": "2025-06-27", "last": "2025-06-30", "tags": []}, {"subject": "Keensight SEO recommendations", "emails": 6, "theme": "GEO / AI Search & SEO", "first": "2026-05-15", "last": "2026-05-21", "tags": ["GEO/AI"]}, {"subject": "Jet2 YouGov data", "emails": 6, "theme": "Dashboards, Reporting & Data", "first": "2025-07-29", "last": "2025-08-01", "tags": ["CEO/Exec"]}, {"subject": "Wikipedia query", "emails": 6, "theme": "Emerging Platforms & Channels", "first": "2026-03-12", "last": "2026-03-25", "tags": ["GEO/AI"]}, {"subject": "New biz proposal - digital costings", "emails": 6, "theme": "New Business, Pitches & Proposals", "first": "2025-07-17", "last": "2025-07-17", "tags": ["LinkedIn"]}, {"subject": "Linkedin - linking profiles", "emails": 6, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-07-15", "last": "2025-07-16", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Making Beddie famous", "emails": 5, "theme": "Other / Admin", "first": "2025-10-14", "last": "2025-10-21", "tags": []}, {"subject": "Paid LinkedIn campaign", "emails": 5, "theme": "Paid Social & Audience Targeting", "first": "2026-02-25", "last": "2026-02-26", "tags": ["LinkedIn"]}, {"subject": "LinkedIn case studies + stats", "emails": 5, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-01-23", "last": "2026-01-23", "tags": ["LinkedIn"]}, {"subject": "MyIPC session notes - 27.05", "emails": 5, "theme": "Training, Coaching & Capability", "first": "2026-05-28", "last": "2026-06-03", "tags": []}, {"subject": "One pager for Pemberton", "emails": 5, "theme": "GEO / AI Search & SEO", "first": "2026-06-02", "last": "2026-06-08", "tags": ["GEO/AI"]}, {"subject": "Fee proposal follow up", "emails": 5, "theme": "New Business, Pitches & Proposals", "first": "2025-12-22", "last": "2025-12-23", "tags": []}, {"subject": "Connecting Elliott with Ben and Mark", "emails": 5, "theme": "GEO / AI Search & SEO", "first": "2025-09-02", "last": "2025-10-13", "tags": ["GEO/AI"]}, {"subject": "Digital training - Mayer Brown", "emails": 5, "theme": "Training, Coaching & Capability", "first": "2026-01-15", "last": "2026-02-11", "tags": ["LinkedIn"]}, {"subject": "Evercore opinion article", "emails": 5, "theme": "Content & Thought Leadership", "first": "2026-05-15", "last": "2026-05-15", "tags": []}, {"subject": "for info - Responding to fake news", "emails": 5, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-02-06", "last": "2026-02-11", "tags": []}, {"subject": "Social Listening + Food Activists", "emails": 5, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-02-17", "last": "2026-02-18", "tags": []}, {"subject": "SEO support - Keensight", "emails": 5, "theme": "GEO / AI Search & SEO", "first": "2026-04-16", "last": "2026-04-17", "tags": ["LinkedIn", "GEO/AI"]}, {"subject": "LinkedIn promo - targets and cost", "emails": 5, "theme": "Paid Social & Audience Targeting", "first": "2025-10-28", "last": "2025-11-27", "tags": ["LinkedIn"]}, {"subject": "LSEG event with Dianomi", "emails": 5, "theme": "Paid Social & Audience Targeting", "first": "2026-03-24", "last": "2026-03-24", "tags": []}, {"subject": "Results/CMD advertising with FT & Bloomberg", "emails": 5, "theme": "Paid Social & Audience Targeting", "first": "2025-12-04", "last": "2025-12-04", "tags": ["LinkedIn"]}, {"subject": "Risk preparedness - support request", "emails": 5, "theme": "Other / Admin", "first": "2025-08-18", "last": "2025-08-29", "tags": ["CEO/Exec"]}, {"subject": "Strategy session with Headland Digital", "emails": 5, "theme": "Training, Coaching & Capability", "first": "2025-11-07", "last": "2025-11-07", "tags": []}, {"subject": "LinkedIn influencer maps", "emails": 4, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-03-05", "last": "2026-05-19", "tags": ["LinkedIn"]}, {"subject": "Lunch", "emails": 4, "theme": "Other / Admin", "first": "2026-01-22", "last": "2026-01-23", "tags": []}, {"subject": "Reporting / measurement", "emails": 4, "theme": "Dashboards, Reporting & Data", "first": "2025-07-17", "last": "2025-07-17", "tags": ["LinkedIn"]}, {"subject": "SUPR - LinkedIn targeting proposal", "emails": 4, "theme": "Paid Social & Audience Targeting", "first": "2026-06-10", "last": "2026-06-10", "tags": ["LinkedIn"]}, {"subject": "Possible opportunity with Homewards (The Royal Foundation)", "emails": 4, "theme": "Emerging Platforms & Channels", "first": "2026-03-27", "last": "2026-03-31", "tags": ["LinkedIn"]}, {"subject": "LinkedIn – targeting potential investors", "emails": 4, "theme": "Paid Social & Audience Targeting", "first": "2026-03-31", "last": "2026-03-31", "tags": ["LinkedIn"]}, {"subject": "MI / new media actions for the next few weeks", "emails": 4, "theme": "Training, Coaching & Capability", "first": "2026-05-11", "last": "2026-05-15", "tags": []}, {"subject": "LinkedIn event", "emails": 4, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-10-20", "last": "2025-10-29", "tags": ["LinkedIn"]}, {"subject": "Just Eat/LinkedIn training", "emails": 4, "theme": "Training, Coaching & Capability", "first": "2025-10-14", "last": "2025-10-14", "tags": ["LinkedIn"]}, {"subject": "Board", "emails": 4, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-05-15", "last": "2026-05-18", "tags": []}, {"subject": "Idea", "emails": 4, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-03-11", "last": "2026-03-20", "tags": []}, {"subject": "Digital X Public Affairs offer", "emails": 4, "theme": "Paid Social & Audience Targeting", "first": "2025-09-10", "last": "2025-10-14", "tags": []}, {"subject": "Building a CEO's LinkedIn profile", "emails": 4, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-02-11", "last": "2026-02-12", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Preview of Keensight proposal", "emails": 4, "theme": "New Business, Pitches & Proposals", "first": "2026-05-14", "last": "2026-05-14", "tags": ["GEO/AI"]}, {"subject": "Reddit", "emails": 4, "theme": "Emerging Platforms & Channels", "first": "2026-03-02", "last": "2026-03-03", "tags": []}, {"subject": "Top Voice on LinkedIn", "emails": 4, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-04-09", "last": "2026-04-09", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "RAC online mentions", "emails": 3, "theme": "Social Listening, Monitoring & Reputation", "first": "2025-10-07", "last": "2025-10-07", "tags": []}, {"subject": "TSB Marketing posts", "emails": 3, "theme": "Emerging Platforms & Channels", "first": "2025-10-22", "last": "2025-10-22", "tags": []}, {"subject": "Thank You", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-06-05", "last": "2025-08-13", "tags": ["LinkedIn"]}, {"subject": "TP ICAP - FPR & Business Review", "emails": 3, "theme": "Content & Thought Leadership", "first": "2025-08-31", "last": "2025-09-01", "tags": ["LinkedIn"]}, {"subject": "Social listening", "emails": 3, "theme": "Social Listening, Monitoring & Reputation", "first": "2025-09-23", "last": "2025-09-23", "tags": []}, {"subject": "Mark chat", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2025-12-23", "last": "2025-12-23", "tags": []}, {"subject": "Reactive post live", "emails": 3, "theme": "Content & Thought Leadership", "first": "2025-11-19", "last": "2025-11-19", "tags": ["LinkedIn"]}, {"subject": "Pret website scrape", "emails": 3, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-05-11", "last": "2026-05-11", "tags": []}, {"subject": "Prysmian", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-03-26", "last": "2026-03-26", "tags": ["LinkedIn"]}, {"subject": "Views on carousel posts", "emails": 3, "theme": "Content & Thought Leadership", "first": "2025-07-22", "last": "2025-07-23", "tags": ["LinkedIn"]}, {"subject": "GEO monitoring/analysis tool", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2025-11-07", "last": "2025-11-21", "tags": ["GEO/AI"]}, {"subject": "Funding Circle LinkedIn targeting - Capital Markets", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2026-05-19", "last": "2026-05-19", "tags": ["LinkedIn"]}, {"subject": "GEO top level audit", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2026-03-17", "last": "2026-03-17", "tags": ["GEO/AI"]}, {"subject": "Headland / LinkedIn", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-11-06", "last": "2025-11-06", "tags": ["LinkedIn"]}, {"subject": "Dignity", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2025-07-10", "last": "2025-07-10", "tags": []}, {"subject": "Digi pitch slide for EOD today?", "emails": 3, "theme": "New Business, Pitches & Proposals", "first": "2026-02-03", "last": "2026-02-03", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Gen AI / SEO", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2025-08-11", "last": "2025-12-01", "tags": ["GEO/AI"]}, {"subject": "I've been having thoughts", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2026-04-15", "last": "2026-05-26", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "M&A / PE research outline", "emails": 3, "theme": "Dashboards, Reporting & Data", "first": "2026-02-10", "last": "2026-02-13", "tags": ["LinkedIn"]}, {"subject": "Pemberton - SEO/GEO work", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2026-05-26", "last": "2026-05-26", "tags": ["GEO/AI"]}, {"subject": "QQ on Moonpig", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2026-04-27", "last": "2026-04-27", "tags": ["LinkedIn"]}, {"subject": "LinkedIn advise for Pinnacle Group", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-07-24", "last": "2025-07-24", "tags": ["LinkedIn"]}, {"subject": "LinkedIn Profile - Phil White, Mobico", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-01-07", "last": "2026-01-07", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "LinkedIn session", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2026-01-30", "last": "2026-02-11", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "LinkedIn long-form posts", "emails": 3, "theme": "Content & Thought Leadership", "first": "2026-05-28", "last": "2026-05-28", "tags": ["LinkedIn", "CEO/Exec", "GEO/AI"]}, {"subject": "SEO initial chat with one of my clients", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2026-05-21", "last": "2026-05-21", "tags": ["CEO/Exec", "GEO/AI"]}, {"subject": "Support with Wikipedia", "emails": 3, "theme": "Emerging Platforms & Channels", "first": "2026-01-14", "last": "2026-01-14", "tags": []}, {"subject": "Saga digital proposal", "emails": 3, "theme": "New Business, Pitches & Proposals", "first": "2026-05-13", "last": "2026-05-13", "tags": ["CEO/Exec"]}, {"subject": "Urgent ask - KX pitch follow up", "emails": 3, "theme": "New Business, Pitches & Proposals", "first": "2026-02-13", "last": "2026-02-13", "tags": ["LinkedIn"]}, {"subject": "Future LinkedIn proposal", "emails": 3, "theme": "New Business, Pitches & Proposals", "first": "2026-01-21", "last": "2026-01-21", "tags": ["LinkedIn"]}, {"subject": "Buzz Bingo LinkedIn financial audience targeting", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2026-06-15", "last": "2026-06-15", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "CEO Linkedin - Boku", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-06-09", "last": "2026-06-09", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "CEO video - advice for Affirm", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2025-07-03", "last": "2025-07-03", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Bladonmore products", "emails": 3, "theme": "Training, Coaching & Capability", "first": "2026-04-01", "last": "2026-04-07", "tags": ["GEO/AI"]}, {"subject": "Chat GPT company tracking", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2025-06-05", "last": "2025-06-27", "tags": ["GEO/AI"]}, {"subject": "JLR and GEO", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2025-12-02", "last": "2025-12-02", "tags": ["GEO/AI"]}, {"subject": "Inflexion", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2026-01-09", "last": "2026-01-09", "tags": ["LinkedIn"]}, {"subject": "JLR X presence", "emails": 3, "theme": "Emerging Platforms & Channels", "first": "2026-03-24", "last": "2026-03-24", "tags": []}, {"subject": "Ink World / LinkedIn amplification - investor targets | BOOST MECHANICS QUESTION", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2026-05-08", "last": "2026-05-20", "tags": ["LinkedIn"]}, {"subject": "Greene King - LinkedIn paid recommendation?", "emails": 3, "theme": "Paid Social & Audience Targeting", "first": "2025-10-17", "last": "2025-10-17", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Google Maps address correction", "emails": 3, "theme": "Emerging Platforms & Channels", "first": "2026-04-07", "last": "2026-04-07", "tags": []}, {"subject": "easyJet Full Year Results", "emails": 3, "theme": "Content & Thought Leadership", "first": "2025-11-25", "last": "2025-12-01", "tags": ["CEO/Exec"]}, {"subject": "LinkedIn project proposal", "emails": 3, "theme": "New Business, Pitches & Proposals", "first": "2025-07-11", "last": "2025-07-11", "tags": ["LinkedIn", "CEO/Exec", "GEO/AI"]}, {"subject": "Keensight Partner LinkedIn", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-03-09", "last": "2026-03-10", "tags": ["LinkedIn"]}, {"subject": "LinkedIn for Results", "emails": 3, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-05-19", "last": "2026-05-21", "tags": ["LinkedIn"]}, {"subject": "Keensight & Headland digital call - SEO & website", "emails": 3, "theme": "GEO / AI Search & SEO", "first": "2026-04-17", "last": "2026-05-05", "tags": ["GEO/AI"]}, {"subject": "Training sessions with Elliott's (BDO) team", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2025-09-01", "last": "2025-09-01", "tags": []}, {"subject": "Tomorrow", "emails": 2, "theme": "Other / Admin", "first": "2026-01-21", "last": "2026-01-21", "tags": []}, {"subject": "SUPR - Potential LinkedIn campaign(s)", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2026-06-03", "last": "2026-06-04", "tags": ["LinkedIn"]}, {"subject": "Thank you!", "emails": 2, "theme": "Content & Thought Leadership", "first": "2025-11-07", "last": "2025-11-10", "tags": []}, {"subject": "X & Wikipedia", "emails": 2, "theme": "Emerging Platforms & Channels", "first": "2025-06-11", "last": "2025-06-19", "tags": []}, {"subject": "Your chats with Elliott Grady (BDO) on Tuesday", "emails": 2, "theme": "Other / Admin", "first": "2025-06-20", "last": "2025-06-24", "tags": []}, {"subject": "VMO2/Nexfibre microsite", "emails": 2, "theme": "Emerging Platforms & Channels", "first": "2026-03-09", "last": "2026-03-09", "tags": ["LinkedIn"]}, {"subject": "Wikipedia and GEO follow-up", "emails": 2, "theme": "GEO / AI Search & SEO", "first": "2025-06-25", "last": "2025-06-25", "tags": ["GEO/AI"]}, {"subject": "Question please", "emails": 2, "theme": "GEO / AI Search & SEO", "first": "2026-05-19", "last": "2026-05-19", "tags": ["GEO/AI"]}, {"subject": "Question for Ardian", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2026-03-27", "last": "2026-03-27", "tags": []}, {"subject": "RAC digital fun times", "emails": 2, "theme": "New Business, Pitches & Proposals", "first": "2025-10-23", "last": "2025-10-23", "tags": []}, {"subject": "Some BHP materials", "emails": 2, "theme": "GEO / AI Search & SEO", "first": "2026-03-26", "last": "2026-04-08", "tags": ["LinkedIn", "CEO/Exec", "GEO/AI"]}, {"subject": "Litigation case monitoring", "emails": 2, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-02-06", "last": "2026-02-06", "tags": []}, {"subject": "magna : Cannes/Press", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2025-06-26", "last": "2025-07-07", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Note", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2026-04-09", "last": "2026-04-09", "tags": ["LinkedIn", "GEO/AI"]}, {"subject": "LinkedIn amplification - investor targets", "emails": 2, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-05-08", "last": "2026-05-08", "tags": ["LinkedIn"]}, {"subject": "LinkedIn Targeting Deck", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2026-03-25", "last": "2026-03-25", "tags": ["LinkedIn"]}, {"subject": "LinkedIn for Tony's Global Head of Comms", "emails": 2, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Joint blog idea - digital POV needed.", "emails": 2, "theme": "Content & Thought Leadership", "first": "2025-11-18", "last": "2025-11-26", "tags": []}, {"subject": "Jus Eat - digital monitoring proposal", "emails": 2, "theme": "Social Listening, Monitoring & Reputation", "first": "2025-07-21", "last": "2025-07-22", "tags": []}, {"subject": "Rathbones debrief with Gus Heslop", "emails": 2, "theme": "Other / Admin", "first": null, "last": null, "tags": ["CEO/Exec"]}, {"subject": "Trustpilot", "emails": 2, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-02-16", "last": "2026-02-16", "tags": []}, {"subject": "Working with influencers crib sheet - starter for ten", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2026-04-30", "last": "2026-05-08", "tags": []}, {"subject": "Sanderson Design Group - Digital help", "emails": 2, "theme": "GEO / AI Search & SEO", "first": "2026-05-20", "last": "2026-05-20", "tags": ["LinkedIn", "CEO/Exec", "GEO/AI"]}, {"subject": "LinkedIn News", "emails": 2, "theme": "Content & Thought Leadership", "first": "2026-01-29", "last": "2026-02-02", "tags": ["LinkedIn"]}, {"subject": "Performance summary & analysis: FLAG video campaign", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2026-02-20", "last": "2026-02-24", "tags": []}, {"subject": "New media @ Headland - survey", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2026-01-30", "last": "2026-01-30", "tags": []}, {"subject": "LinkedIn - separating corporate channels", "emails": 2, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-04-07", "last": "2026-04-07", "tags": ["LinkedIn", "GEO/AI"]}, {"subject": "Flood Re paid support proposal", "emails": 2, "theme": "Paid Social & Audience Targeting", "first": "2026-02-24", "last": "2026-02-26", "tags": ["LinkedIn"]}, {"subject": "CEO linked in best practice", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2026-02-20", "last": "2026-02-23", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Dis/Mis slide deck", "emails": 2, "theme": "Social Listening, Monitoring & Reputation", "first": "2026-03-10", "last": "2026-03-11", "tags": ["GEO/AI"]}, {"subject": "Digi Q", "emails": 2, "theme": "Other / Admin", "first": "2025-10-08", "last": "2025-10-08", "tags": ["CEO/Exec"]}, {"subject": "How to use digital: Mamdani vs Musk", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2025-11-06", "last": "2025-11-10", "tags": []}, {"subject": "Helping CEOs with LinkedIn", "emails": 2, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-01-26", "last": "2026-01-26", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Bladonmore updates?", "emails": 2, "theme": "Training, Coaching & Capability", "first": "2026-05-14", "last": "2026-05-15", "tags": ["GEO/AI"]}, {"subject": "Another crazy Headland idea", "emails": 2, "theme": "Dashboards, Reporting & Data", "first": "2025-08-27", "last": "2025-08-27", "tags": []}, {"subject": "Creators, chatbots and changing trends", "emails": 2, "theme": "GEO / AI Search & SEO", "first": "2025-10-23", "last": "2025-11-11", "tags": []}, {"subject": "Advice notes - reddit, employer reviews and Wikipedia", "emails": 1, "theme": "Emerging Platforms & Channels", "first": null, "last": null, "tags": []}, {"subject": "'New media' at Headland", "emails": 1, "theme": "Other / Admin", "first": "2025-12-08", "last": "2025-12-08", "tags": []}, {"subject": "- How do CEOs win on LinkedIn?", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2025-11-24", "last": "2025-11-24", "tags": ["LinkedIn"]}, {"subject": "A question for 3iN", "emails": 1, "theme": "Content & Thought Leadership", "first": null, "last": null, "tags": []}, {"subject": "Board meeting follow-ups", "emails": 1, "theme": "Social Listening, Monitoring & Reputation", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Algorithmic relations competitor sweep", "emails": 1, "theme": "GEO / AI Search & SEO", "first": "2025-11-11", "last": "2025-11-11", "tags": ["GEO/AI"]}, {"subject": "Amazon ask - Using authentic voices", "emails": 1, "theme": "Emerging Platforms & Channels", "first": "2025-07-22", "last": "2025-07-22", "tags": []}, {"subject": "Biggest Business Stories each month", "emails": 1, "theme": "Other / Admin", "first": "2018-11-01", "last": "2022-10-08", "tags": []}, {"subject": "Analysing complaints data", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": "2026-01-06", "last": "2026-01-07", "tags": []}, {"subject": "Arup creds", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": "2026-01-08", "last": "2026-01-09", "tags": []}, {"subject": "B2B Influencer Marketing Masterclass Invite", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2026-05-19", "last": "2026-05-19", "tags": ["LinkedIn"]}, {"subject": "Additional Pret insights - 2018 vs 2022 populuse", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": "2022-10-08", "last": "2022-10-08", "tags": []}, {"subject": "AI communications plan", "emails": 1, "theme": "Content & Thought Leadership", "first": "2026-06-05", "last": "2026-06-05", "tags": ["LinkedIn"]}, {"subject": "Digital event with LinkedIn's B2B Institute lead", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-12-11", "last": "2025-12-11", "tags": ["LinkedIn"]}, {"subject": "Digital Training", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2025-06-12", "last": "2025-06-27", "tags": []}, {"subject": "Future", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Funding Circle - LinkedIn analysis", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-09-19", "last": "2025-09-19", "tags": ["LinkedIn"]}, {"subject": "Booklet design for review", "emails": 1, "theme": "Content & Thought Leadership", "first": "2025-08-26", "last": "2025-09-10", "tags": []}, {"subject": "Briefing Note: the most influential S&P 500 CEOs on LinkedIn", "emails": 1, "theme": "Content & Thought Leadership", "first": "2025-06-24", "last": "2025-06-24", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Catch up / coffee re. new media knowledge", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": "2026-01-13", "last": "2026-03-06", "tags": []}, {"subject": "Client LinkedIn profile", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Confidential: Urgent Bonhams PR Issue", "emails": 1, "theme": "Social Listening, Monitoring & Reputation", "first": null, "last": null, "tags": []}, {"subject": "Contracting Influencers?", "emails": 1, "theme": "Other / Admin", "first": null, "last": null, "tags": []}, {"subject": "Janet Whittaker on BBC - Draft CC Today Story + LinkedIn Post", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2026-01-14", "last": "2026-01-15", "tags": ["LinkedIn"]}, {"subject": "Invoicing discussion", "emails": 1, "theme": "Content & Thought Leadership", "first": "2025-12-15", "last": "2025-12-16", "tags": []}, {"subject": "JLR / business vs money", "emails": 1, "theme": "Content & Thought Leadership", "first": null, "last": null, "tags": []}, {"subject": "Info Pack", "emails": 1, "theme": "Other / Admin", "first": "2025-10-31", "last": "2025-10-31", "tags": []}, {"subject": "Introduction", "emails": 1, "theme": "Other / Admin", "first": "2026-02-17", "last": "2026-02-23", "tags": []}, {"subject": "Investor Substacks - dare i ask?", "emails": 1, "theme": "Emerging Platforms & Channels", "first": null, "last": null, "tags": ["CEO/Exec"]}, {"subject": "Invitation blurb", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Invite from LinkedIn Editorial: helping Joe Vorih become a Top Voice", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": "2025-08-07", "last": "2025-08-07", "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "Influence & Information: Media Habits of Westminster 2026", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": null, "last": null, "tags": []}, {"subject": "GWR reddit activity", "emails": 1, "theme": "Emerging Platforms & Channels", "first": "2026-04-21", "last": "2026-04-21", "tags": ["GEO/AI"]}, {"subject": "Headland's approach to online search reputation", "emails": 1, "theme": "GEO / AI Search & SEO", "first": null, "last": null, "tags": []}, {"subject": "Glassdoor slide", "emails": 1, "theme": "Social Listening, Monitoring & Reputation", "first": null, "last": null, "tags": []}, {"subject": "Having a peek", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": "2026-01-23", "last": "2026-01-23", "tags": ["LinkedIn"]}, {"subject": "Hold for Bladonmore x Headland Digital Session", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2025-11-21", "last": "2025-11-28", "tags": []}, {"subject": "Gatwick business rates campaign", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "GEO / BAE", "emails": 1, "theme": "GEO / AI Search & SEO", "first": "2026-04-09", "last": "2026-04-09", "tags": ["GEO/AI"]}, {"subject": "DS Smith Competitor Analysis", "emails": 1, "theme": "GEO / AI Search & SEO", "first": null, "last": null, "tags": ["GEO/AI"]}, {"subject": "Funding Circle", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Feldberg Capital – PR Agency Search | Invitation to Pitch", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": "2026-02-26", "last": "2026-02-26", "tags": []}, {"subject": "Follow up - digital/Bladonmore", "emails": 1, "theme": "GEO / AI Search & SEO", "first": null, "last": null, "tags": ["GEO/AI"]}, {"subject": "Digital Catch Up with Hannah", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": []}, {"subject": "DS Smith", "emails": 1, "theme": "Other / Admin", "first": "2025-12-11", "last": "2025-12-11", "tags": []}, {"subject": "LinkedIn posting tips", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "LinkedIn note - Resilience Factory launch", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "LinkedIn for CEOs", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "LinkedIn audit/strategy - proposal", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "LinkedIn analysis S&P help", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn", "CEO/Exec", "GEO/AI"]}, {"subject": "LinkedIn training on Friday", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2026-02-24", "last": "2026-02-24", "tags": ["LinkedIn"]}, {"subject": "Media training update - new joiner", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2026-03-06", "last": "2026-03-09", "tags": []}, {"subject": "LinkedIn persona", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "LinkedIn Paid Targeting", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "LinkedIn slides", "emails": 1, "theme": "LinkedIn – Organic & Exec Profiles", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Pls send images", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2025-10-14", "last": "2025-10-15", "tags": ["LinkedIn"]}, {"subject": "Online chat-room", "emails": 1, "theme": "Emerging Platforms & Channels", "first": "2026-03-25", "last": "2026-03-25", "tags": ["LinkedIn"]}, {"subject": "Our GEO offer deck", "emails": 1, "theme": "GEO / AI Search & SEO", "first": null, "last": null, "tags": ["GEO/AI"]}, {"subject": "New media at Headland - working group & brainstorm", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2025-12-23", "last": "2026-01-07", "tags": []}, {"subject": "New biz, maybe!", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Netflix fandoms data ask", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": null, "last": null, "tags": []}, {"subject": "Meeting follow-up", "emails": 1, "theme": "Other / Admin", "first": null, "last": null, "tags": []}, {"subject": "MessageSpace pricing", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": null, "last": null, "tags": []}, {"subject": "Media Habits of Westminster 2026 - officials", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": "2026-03-25", "last": "2026-03-27", "tags": ["LinkedIn"]}, {"subject": "LSEG - digital offer", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": null, "last": null, "tags": []}, {"subject": "LinkedIn training session - follow-up", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": ["LinkedIn"]}, {"subject": "Setting up a combined lunch and learn / insights session with Bladonmore & Dianomi", "emails": 1, "theme": "Training, Coaching & Capability", "first": "2026-04-17", "last": "2026-04-17", "tags": []}, {"subject": "RFQ Opportunity: Headland", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": "2025-10-22", "last": "2025-11-27", "tags": []}, {"subject": "Randstad - Substack ask", "emails": 1, "theme": "Emerging Platforms & Channels", "first": null, "last": null, "tags": []}, {"subject": "Rebellion call", "emails": 1, "theme": "Other / Admin", "first": null, "last": null, "tags": []}, {"subject": "Report", "emails": 1, "theme": "Other / Admin", "first": null, "last": null, "tags": []}, {"subject": "substack versus medium?", "emails": 1, "theme": "Emerging Platforms & Channels", "first": null, "last": null, "tags": []}, {"subject": "Strategy Session", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": []}, {"subject": "Saga digital chat", "emails": 1, "theme": "New Business, Pitches & Proposals", "first": "2026-05-19", "last": "2026-05-20", "tags": []}, {"subject": "Triton Partners", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": null, "last": null, "tags": []}, {"subject": "Teesside catch up", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": "2025-10-30", "last": "2025-11-05", "tags": []}, {"subject": "Thank you / next steps", "emails": 1, "theme": "Paid Social & Audience Targeting", "first": "2026-03-27", "last": "2026-03-27", "tags": ["LinkedIn"]}, {"subject": "The Bluesky Opportunity - PoliMonitor’s Analysis of MPs on Bluesky", "emails": 1, "theme": "Emerging Platforms & Channels", "first": "2025-08-14", "last": "2025-08-14", "tags": []}, {"subject": "TikTok Analytics", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": null, "last": null, "tags": []}, {"subject": "UK politicians social media benchmark", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": "2026-04-22", "last": "2026-04-22", "tags": ["LinkedIn"]}, {"subject": "WGAC Digital Training", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "URGENT : RE: *EXT* Re: Keensight / WSO", "emails": 1, "theme": "Other / Admin", "first": "2026-04-09", "last": "2026-05-15", "tags": []}, {"subject": "Video tips & training", "emails": 1, "theme": "Training, Coaching & Capability", "first": null, "last": null, "tags": ["LinkedIn", "CEO/Exec"]}, {"subject": "UoL doc", "emails": 1, "theme": "Other / Admin", "first": null, "last": null, "tags": []}, {"subject": "View from the Kent Express", "emails": 1, "theme": "Dashboards, Reporting & Data", "first": "2025-12-10", "last": "2025-12-10", "tags": []}, {"subject": "Wikipedia contact", "emails": 1, "theme": "Emerging Platforms & Channels", "first": null, "last": null, "tags": []}, {"subject": "You Tube video containing Dreams employees", "emails": 1, "theme": "Emerging Platforms & Channels", "first": "2025-07-22", "last": "2025-07-24", "tags": []}]};
+const TC = ['--c0','--c1','--c2','--c3','--c4','--c5','--c6','--c7','--c8','--c9'];
+const themeColor = {};
+DATA.themes.forEach((t,i)=>{ themeColor[t.theme]= getComputedStyle(document.documentElement).getPropertyValue(TC[i]).trim(); });
+const cv = v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const tip = document.getElementById('tip');
+function showTip(html,x,y){tip.innerHTML=html;tip.style.opacity=1;tip.style.left=(x+14)+'px';tip.style.top=(y-10)+'px';}
+function hideTip(){tip.style.opacity=0;}
+
+let state={theme:null, month:null, sort:'emails', dir:-1, q:''};
+
+/* timeline */
+function drawTL(){
+  const svg=document.getElementById('tl');
+  const W=svg.clientWidth||900, H=200, padL=8,padR=8,padT=18,padB=34;
+  const m=DATA.monthly, max=Math.max(...m.map(d=>d.emails));
+  const bw=(W-padL-padR)/m.length;
+  let g='';
+  // gridlines
+  for(let i=0;i<=3;i++){const y=padT+(H-padT-padB)*i/3;
+    g+='<line class="gridline" x1="'+padL+'" y1="'+y+'" x2="'+(W-padR)+'" y2="'+y+'"/>';
+    g+='<text class="barlab" x="'+padL+'" y="'+(y-4)+'">'+Math.round(max*(3-i)/3)+'</text>';}
+  m.forEach((d,i)=>{
+    const bh=(H-padT-padB)*(d.emails/max);
+    const x=padL+i*bw+bw*0.16, w=bw*0.68, y=H-padB-bh;
+    const active = state.month===d.month;
+    const col = active? cv('--gold') : (state.month? cv('--c9') : cv('--gold'));
+    const op = active||!state.month? 1 : .5;
+    g+='<rect class="bar" data-month="'+d.month+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+Math.max(bh,1)+'" rx="3" fill="'+col+'" opacity="'+op+'"/>';
+    if(d.emails>0) g+='<text class="barval" x="'+(x+w/2)+'" y="'+(y-6)+'" text-anchor="middle">'+d.emails+'</text>';
+    const lab=d.month.slice(5)+"·"+d.month.slice(2,4);
+    g+='<text class="barlab" x="'+(x+w/2)+'" y="'+(H-padB+15)+'" text-anchor="middle">'+lab+'</text>';
+  });
+  svg.innerHTML=g;
+  svg.querySelectorAll('.bar').forEach(r=>{
+    r.onmousemove=e=>{const mo=r.dataset.month;const d=m.find(x=>x.month===mo);
+      showTip('<b style="color:var(--gold)">'+mo+'</b> &nbsp;'+d.emails+' emails',e.clientX,e.clientY);};
+    r.onmouseleave=hideTip;
+    r.onclick=()=>{state.month = state.month===r.dataset.month? null : r.dataset.month; render();};
+  });
+}
+
+/* themes */
+function drawThemes(){
+  const max=Math.max(...DATA.themes.map(t=>t.emails));
+  document.getElementById('themes').innerHTML = DATA.themes.map(t=>{
+    const c=themeColor[t.theme]; const w=(t.emails/max*100);
+    const act=state.theme===t.theme?' active':'';
+    return '<div class="trow'+act+'" data-theme="'+t.theme.replace(/"/g,'&quot;')+'">'+
+      '<div class="tname"><span class="dot" style="background:'+c+'"></span><span class="txt">'+t.theme+'</span></div>'+
+      '<div class="track"><div class="fill" style="width:'+w+'%;background:'+c+'"></div></div>'+
+      '<div class="tnum"><b>'+t.emails+'</b> · '+t.threads+'t</div></div>';
+  }).join('');
+  document.querySelectorAll('.trow').forEach(r=>{
+    r.onclick=()=>{state.theme = state.theme===r.dataset.theme? null : r.dataset.theme; render();};
+  });
+}
+
+/* chips */
+document.getElementById('chips').innerHTML = DATA.crosscut.map(c=>
+  '<div class="chip"><div class="n">'+c.emails+' <small>emails</small></div>'+
+  '<div class="l">'+c.tag+' · '+c.threads+' threads</div></div>').join('');
+
+/* table */
+function render(){
+  drawTL(); drawThemes();
+  // filter pill
+  const fp=document.getElementById('fpill'),ft=document.getElementById('fpilltxt');
+  const parts=[];
+  if(state.theme)parts.push('Theme: <b>'+state.theme+'</b>');
+  if(state.month)parts.push('Month: <b>'+state.month+'</b>');
+  if(parts.length){fp.classList.add('show');ft.innerHTML=parts.join(' &nbsp;·&nbsp; ');}
+  else fp.classList.remove('show');
+
+  let rows=DATA.threads.filter(t=>{
+    if(state.theme && t.theme!==state.theme) return false;
+    if(state.q && !t.subject.toLowerCase().includes(state.q)) return false;
+    if(state.month){
+      const inMonth = (t.first&&t.first.startsWith(state.month)) || (t.last&&t.last.startsWith(state.month));
+      if(!inMonth) return false;
+    }
+    return true;
+  });
+  const k=state.sort,dir=state.dir;
+  rows.sort((a,b)=>{
+    let x=a[k],y=b[k];
+    if(k==='emails'){x=x||0;y=y||0;}
+    else{x=(x||'').toString().toLowerCase();y=(y||'').toString().toLowerCase();}
+    return x<y?-1*dir:x>y?1*dir:0;
+  });
+  document.getElementById('tbody').innerHTML = rows.map(t=>{
+    const c=themeColor[t.theme];
+    const tags=(t.tags||[]).map(g=>'<span class="pill">'+g+'</span>').join('');
+    return '<tr><td><div class="subj"><span class="dot" style="background:'+c+'"></span>'+
+      '<span><span class="txt">'+esc(t.subject)+'</span>'+tags+'</span></div></td>'+
+      '<td class="hide" style="color:var(--muted)">'+t.theme+'</td>'+
+      '<td class="num"><span class="em">'+t.emails+'</span></td>'+
+      '<td class="num hide date">'+(t.first||'—')+'</td>'+
+      '<td class="num date">'+(t.last||'—')+'</td></tr>';
+  }).join('');
+  document.getElementById('count').textContent = rows.length+' of '+DATA.threads.length+' threads shown';
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+document.getElementById('search').oninput=e=>{state.q=e.target.value.toLowerCase().trim();render();};
+document.getElementById('clearf').onclick=()=>{state.theme=null;state.month=null;render();};
+document.querySelectorAll('thead th').forEach(th=>{
+  th.onclick=()=>{const k=th.dataset.k; if(state.sort===k)state.dir*=-1; else{state.sort=k;state.dir=(k==='emails')?-1:1;} render();};
+});
+window.addEventListener('resize',()=>{clearTimeout(window._r);window._r=setTimeout(drawTL,150);});
+render();
+</script>
+</body>
+</html>
